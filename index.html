@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>The Unknown Cave - 3D Escape</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #050508;
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 100vw;
+    max-width: 960px;
+    aspect-ratio: 16 / 9;
+    max-height: 100vh;
+    background: #000;
+    border: 2px solid #1e293b;
+    overflow: hidden;
+  }
+  canvas#three-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #hud {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  #minimap {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 130px;
+    height: 130px;
+    background: rgba(10, 14, 23, 0.85);
+    border: 2px solid #38bdf8;
+    border-radius: 8px;
+  }
+  #status-bar {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(10, 14, 23, 0.8);
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .bar-bg {
+    width: 140px;
+    height: 8px;
+    background: #1e293b;
+    border-radius: 4px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  #strobe-fill {
+    width: 100%;
+    height: 100%;
+    background: #38bdf8;
+    transition: width 0.1s linear;
+  }
+  #flash-overlay {
+    position: absolute;
+    inset: 0;
+    background: #e0f2fe;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease-out;
+  }
+  #danger-vignette {
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 80px rgba(14, 165, 233, 0);
+    pointer-events: none;
+  }
+  #touch-controls {
+    position: absolute;
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(2, 46px);
+    gap: 6px;
+    pointer-events: auto;
+  }
+  .ctrl-btn {
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid #64748b;
+    color: #f8fafc;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    touch-action: manipulation;
+  }
+  .ctrl-btn:active { background: rgba(56, 189, 248, 0.5); }
+  .action-group {
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  #strobe-btn {
+    padding: 0 16px;
+    height: 52px;
+    background: rgba(14, 165, 233, 0.35);
+    border: 2px solid #38bdf8;
+    border-radius: 10px;
+    color: #e0f2fe;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .screen-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 8, 15, 0.9);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  .screen-overlay h1 {
+    font-size: 30px;
+    color: #38bdf8;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+  }
+  .screen-overlay p {
+    max-width: 480px;
+    font-size: 14px;
+    color: #cbd5e1;
+    margin-bottom: 18px;
+    line-height: 1.5;
+  }
+  .primary-btn {
+    background: #0284c7;
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .primary-btn:hover { background: #0369a1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="game-wrapper">
+  <canvas id="three-canvas"></canvas>
+  <div id="danger-vignette"></div>
+  <div id="flash-overlay"></div>
+
+  <div id="hud">
+    <div id="status-bar">
+      <div><strong>BLACKROCK RIDGE</strong></div>
+      <div id="dist-text">Exit Distance: -- m</div>
+      <div style="margin-top:4px;">Flashlight Strobe (SPACE):</div>
+      <div class="bar-bg"><div id="strobe-fill"></div></div>
+    </div>
+    <canvas id="minimap" width="130" height="130"></canvas>
+
+    <div id="touch-controls">
+      <div class="dpad">
+        <div></div>
+        <button class="ctrl-btn" data-key="KeyW">▲</button>
+        <div></div>
+        <button class="ctrl-btn" data-key="KeyA">◀</button>
+        <button class="ctrl-btn" data-key="KeyS">▼</button>
+        <button class="ctrl-btn" data-key="KeyD">▶</button>
+      </div>
+      <div class="action-group">
+        <button class="ctrl-btn" style="width:46px;height:52px;" data-key="ArrowLeft">↺</button>
+        <button class="ctrl-btn" style="width:46px;height:52px;" data-key="ArrowRight">↻</button>
+        <button id="strobe-btn" class="ctrl-btn" data-key="Space">STROBE FLASH</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="start-screen" class="screen-overlay">
+    <h1>THE UNKNOWN CAVE</h1>
+    <p>You are deep inside Blackrock Ridge. <strong>The Controller</strong> is hunting you through the tunnels—watch for his glowing blue eyes in the dark. Use your map to reach the green daylight exit, and fire your <strong>Strobe Flash</strong> to stun him if he gets close.</p>
+    <p style="font-size:12px;color:#94a3b8;">Desktop: W/A/S/D to Move • Left/Right Arrows or Mouse Drag to Turn • SPACE for Strobe</p>
+    <button id="start-btn" class="primary-btn">ENTER THE CAVE</button>
+  </div>
+
+  <div id="end-screen" class="screen-overlay hidden">
+    <h1 id="end-title">YOU ESCAPED</h1>
+    <p id="end-desc">You made it out of Blackrock Ridge before The Controller could catch you.</p>
+    <button id="restart-btn" class="primary-btn">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script src="https://cloudflare.com"></script>
+<script>
+(() => {
+  // 1 = Rock Wall, 0 = Gravel Path, 2 = Player Start, 3 = Exit, 4 = Controller Start
+  const MAP_DATA = [,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+  ];
+
+  const TILE = 6;
+  const ROWS = MAP_DATA.length;
+  const COLS = MAP_DATA[0].length;
+  const wrapper = document.getElementById('game-wrapper');
+  const canvas = document.getElementById('three-canvas');
+  const minimap = document.getElementById('minimap');
+  const mctx = minimap.getContext('2d');
+  const startScreen = document.getElementById('start-screen');
+  const endScreen = document.getElementById('end-screen');
+  const endTitle = document.getElementById('end-title');
+  const endDesc = document.getElementById('end-desc');
+  const distText = document.getElementById('dist-text');
+  const strobeFill = document.getElementById('strobe-fill');
+  const flashOverlay = document.getElementById('flash-overlay');
+  const dangerVignette = document.getElementById('danger-vignette');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x04060b);
+  scene.fog = new THREE.FogExp2(0x04060b, 0.048);
+
+  const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 80);
+
+  function resize() {
+    const rect = wrapper.getBoundingClientRect();
+    renderer.setSize(rect.width, rect.height, false);
+    camera.aspect = rect.width / rect.height;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function makeRockTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#292d36';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 650; i++) {
+      const shade = 25 + Math.floor(Math.random() * 45);
+      ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 6})`;
+      ctx.fillRect(Math.random() * 128, Math.random() * 128, 4 + Math.random() * 8, 4 + Math.random() * 8);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  const rockTex = makeRockTexture();
+  const wallMat = new THREE.MeshStandardMaterial({ map: rockTex, roughness: 0.92, metalness: 0.05 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1c1f26, roughness: 0.95 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 1.0 });
+
+  const wallGeo = new THREE.BoxGeometry(TILE, TILE * 0.9, TILE);
+  let playerStart = { x: TILE, z: TILE };
+  let enemyStart = { x: TILE, z: TILE * 7 };
+  let exitPos = { x: TILE * 13, z: TILE * 13 };
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const val = MAP_DATA[r][c];
+      const wx = c * TILE;
+      const wz = r * TILE;
+      if (val === 1) {
+        const wall = new THREE.Mesh(wallGeo, wallMat);
+        wall.position.set(wx, TILE * 0.45, wz);
+        scene.add(wall);
+      } else {
+        if (val === 2) playerStart = { x: wx, z: wz };
+        if (val === 3) exitPos = { x: wx, z: wz };
+        if (val === 4) enemyStart = { x: wx, z: wz };
+      }
+    }
+  }
+
+  const planeGeo = new THREE.PlaneGeometry(COLS * TILE, ROWS * TILE);
+  const floor = new THREE.Mesh(planeGeo, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set((COLS * TILE) / 2 - TILE / 2, 0, (ROWS * TILE) / 2 - TILE / 2);
+  scene.add(floor);
+
+  const ceiling = new THREE.Mesh(planeGeo, ceilMat);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set((COLS * TILE) / 2 - TILE / 2, TILE * 0.9, (ROWS * TILE) / 2 - TILE / 2);
+  scene.add(ceiling);
+
+  const exitGroup = new THREE.Group();
+  const exitLight = new THREE.PointLight(0x22c55e, 3.2, 18);
+  exitLight.position.set(0, 2.5, 0);
+  const exitPortal = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.4, 1.4, 4.5, 16),
+    new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.45 })
+  );
+  exitPortal.position.y = 2.25;
+  exitGroup.add(exitLight, exitPortal);
+  exitGroup.position.set(exitPos.x, 0, exitPos.z);
+  scene.add(exitGroup);
+
+  const ambient = new THREE.AmbientLight(0x1e293b, 0.35);
+  scene.add(ambient);
+
+  const flashlight = new THREE.SpotLight(0xf8fafc, 3.4, 34, Math.PI / 4.2, 0.45, 1);
+  const flashTarget = new THREE.Object3D();
+  scene.add(flashlight, flashTarget);
+  flashlight.target = flashTarget;
+
+  const controller = new THREE.Group();
+  const stoneBody = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(1.45, 1),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.95 })
+  );
+  stoneBody.scale.set(0.95, 1.75, 0.85);
+  stoneBody.position.y = 2.3;
+  controller.add(stoneBody);
+
+  const eyeGeo = new THREE.SphereGeometry(0.18, 12, 12);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+  leftEye.position.set(-0.36, 3.35, 1.05);
+  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+  rightEye.position.set(0.36, 3.35, 1.05);
+
+  const eyeGlow = new THREE.PointLight(0x0ea5e9, 4.5, 16);
+  eyeGlow.position.set(0, 3.35, 1.4);
+
+  controller.add(leftEye, rightEye, eyeGlow);
+  scene.add(controller);
+  let gameState = 'start';
+  let player = { x: playerStart.x, z: playerStart.z, yaw: 0 };
+  let enemy = { x: enemyStart.x, z: enemyStart.z, stunTimer: 0 };
+  let strobeCharge = 100;
+  let pathTimer = 0;
+  let enemyPath = [];
+  const keys = {};
+
+  function resetGame() {
+    player = { x: playerStart.x, z: playerStart.z, yaw: -Math.PI / 2 };
+    enemy = { x: enemyStart.x, z: enemyStart.z, stunTimer: 0 };
+    strobeCharge = 100;
+    enemyPath = [];
+    pathTimer = 0;
+    gameState = 'playing';
+    startScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
+  }
+
+  document.getElementById('start-btn').addEventListener('click', resetGame);
+  document.getElementById('restart-btn').addEventListener('click', resetGame);
+
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Space' && gameState === 'playing') {
+      e.preventDefault();
+      triggerStrobe();
+    }
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  document.querySelectorAll('.ctrl-btn').forEach(btn => {
+    const code = btn.dataset.key;
+    const press = e => {
+      e.preventDefault();
+      if (code === 'Space' && gameState === 'playing') triggerStrobe();
+      else keys[code] = true;
+    };
+    const release = e => {
+      e.preventDefault();
+      keys[code] = false;
+    };
+    btn.addEventListener('touchstart', press, { passive: false });
+    btn.addEventListener('touchend', release, { passive: false });
+    btn.addEventListener('mousedown', press);
+    btn.addEventListener('mouseup', release);
+    btn.addEventListener('mouseleave', release);
+  });
+
+  let dragging = false;
+  let lastX = 0;
+  canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; });
+  window.addEventListener('pointerup', () => { dragging = false; });
+  window.addEventListener('pointermove', e => {
+    if (!dragging || gameState !== 'playing') return;
+    const dx = e.clientX - lastX;
+    lastX = e.clientX;
+    player.yaw -= dx * 0.0055;
+  });
+
+  function triggerStrobe() {
+    if (strobeCharge < 50) return;
+    strobeCharge = Math.max(0, strobeCharge - 50);
+    flashOverlay.style.opacity = '0.85';
+    setTimeout(() => { flashOverlay.style.opacity = '0'; }, 80);
+
+    const dx = enemy.x - player.x;
+    const dz = enemy.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 22) {
+      enemy.stunTimer = 4.5;
+    }
+  }
+
+  function isWall(wx, wz, radius = 1.2) {
+    const offsets = [
+      [-radius, -radius], [radius, -radius],
+      [-radius, radius], [radius, radius]
+    ];
+    for (const [ox, oz] of offsets) {
+      const c = Math.round((wx + ox) / TILE);
+      const r = Math.round((wz + oz) / TILE);
+      if (r < 0 || r >= ROWS || c < 0 || c >= COLS || MAP_DATA[r][c] === 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function computePath(sx, sz, tx, tz) {
+    const startC = Math.round(sx / TILE);
+    const startR = Math.round(sz / TILE);
+    const goalC = Math.round(tx / TILE);
+    const goalR = Math.round(tz / TILE);
+
+    const queue = [[startR, startC]];
+    const cameFrom = new Map();
+    const key = (r, c) => `${r},${c}`;
+    cameFrom.set(key(startR, startC), null);
+
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    while (queue.length > 0) {
+      const [r, c] = queue.shift();
+      if (r === goalR && c === goalC) break;
+      for (const [dr, dc] of dirs) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && MAP_DATA[nr][nc] !== 1) {
+          const k = key(nr, nc);
+          if (!cameFrom.has(k)) {
+            cameFrom.set(k, [r, c]);
+            queue.push([nr, nc]);
+          }
+        }
+      }
+    }
+
+    const path = [];
+    let curr = [goalR, goalC];
+    while (curr && cameFrom.has(key(curr[0], curr[1]))) {
+      const prev = cameFrom.get(key(curr[0], curr[1]));
+      if (!prev) break;
+      path.unshift({ x: curr[1] * TILE, z: curr[0] * TILE });
+      curr = prev;
+    }
+    return path;
+  }
+
+  function drawMinimap() {
+    const cell = minimap.width / COLS;
+    mctx.clearRect(0, 0, minimap.width, minimap.height);
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        mctx.fillStyle = MAP_DATA[r][c] === 1 ? '#1e293b' : '#0f172a';
+        mctx.fillRect(c * cell, r * cell, cell, cell);
+      }
+    }
+
+    mctx.fillStyle = '#22c55e';
+    mctx.beginPath();
+    mctx.arc((exitPos.x / TILE + 0.5) * cell, (exitPos.z / TILE + 0.5) * cell, cell * 0.42, 0, Math.PI * 2);
+    mctx.fill();
+
+    mctx.fillStyle = '#38bdf8';
+    mctx.beginPath();
+    mctx.arc((enemy.x / TILE + 0.5) * cell, (enemy.z / TILE + 0.5) * cell, cell * 0.42, 0, Math.PI * 2);
+    mctx.fill();
+
+    const px = (player.x / TILE + 0.5) * cell;
+    const pz = (player.z / TILE + 0.5) * cell;
+    mctx.fillStyle = '#facc15';
+    mctx.beginPath();
+    mctx.arc(px, pz, cell * 0.36, 0, Math.PI * 2);
+    mctx.fill();
+
+    mctx.strokeStyle = '#facc15';
+    mctx.lineWidth = 2;
+    mctx.beginPath();
+    mctx.moveTo(px, pz);
+    mctx.lineTo(px - Math.sin(player.yaw) * 10, pz - Math.cos(player.yaw) * 10);
+    mctx.stroke();
+  }
+
+  let lastTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    if (gameState === 'playing') {
+      const turnSpeed = 2.4;
+      if (keys['ArrowLeft'] || keys['KeyQ']) player.yaw += turnSpeed * dt;
+      if (keys['ArrowRight'] || keys['KeyE']) player.yaw -= turnSpeed * dt;
+
+      let forward = 0, strafe = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+      if (keys['KeyA']) strafe -= 1;
+      if (keys['KeyD']) strafe += 1;
+
+      const moveSpeed = 9.5;
+      const vx = (-Math.sin(player.yaw) * forward + Math.cos(player.yaw) * strafe) * moveSpeed * dt;
+      const vz = (-Math.cos(player.yaw) * forward - Math.sin(player.yaw) * strafe) * moveSpeed * dt;
+
+      if (!isWall(player.x + vx, player.z)) player.x += vx;
+      if (!isWall(player.x, player.z + vz)) player.z += vz;
+
+      strobeCharge = Math.min(100, strobeCharge + 18 * dt);
+      strobeFill.style.width = `${strobeCharge}%`;
+
+      if (enemy.stunTimer > 0) {
+        enemy.stunTimer -= dt;
+        eyeGlow.intensity = 1.0;
+      } else {
+        eyeGlow.intensity = 4.5 + Math.sin(now * 0.01) * 1.2;
+        pathTimer -= dt;
+        if (pathTimer <= 0) {
+          enemyPath = computePath(enemy.x, enemy.z, player.x, player.z);
+          pathTimer = 0.45;
+        }
+        const target = enemyPath.length > 0 ? enemyPath[0] : player;
+        const edx = target.x - enemy.x;
+        const edz = target.z - enemy.z;
+        const edist = Math.hypot(edx, edz);
+        if (edist > 0.1) {
+          const enemySpeed = 5.4;
+          enemy.x += (edx / edist) * enemySpeed * dt;
+          enemy.z += (edz / edist) * enemySpeed * dt;
+          controller.rotation.y = Math.atan2(edx, edz);
+        }
+      }
+
+      camera.position.set(player.x, 2.3, player.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+
+      flashlight.position.set(player.x, 2.2, player.z);
+      flashTarget.position.set(
+        player.x - Math.sin(player.yaw) * 10,
+        2.0,
+        player.z - Math.cos(player.yaw) * 10
+      );
+
+      controller.position.set(enemy.x, Math.sin(now * 0.008) * 0.12, enemy.z);
+
+      const distToExit = Math.hypot(exitPos.x - player.x, exitPos.z - player.z);
+      const distToEnemy = Math.hypot(enemy.x - player.x, enemy.z - player.z);
+      distText.textContent = `Exit Distance: ${Math.max(0, Math.round(distToExit))} m`;
+
+      const danger = Math.max(0, Math.min(0.85, 1 - distToEnemy / 18));
+      dangerVignette.style.boxShadow = `inset 0 0 90px rgba(14, 165, 233, ${danger})`;
+
+      if (distToExit < 2.6) {
+        gameState = 'won';
+        endTitle.textContent = 'YOU ESCAPED!';
+        endTitle.style.color = '#4ade80';
+        endDesc.textContent = 'You reached the surface of Blackrock Ridge before The Controller could catch you.';
+        endScreen.classList.remove('hidden');
+      } else if (distToEnemy < 2.1) {
+        gameState = 'lost';
+        endTitle.textContent = 'CAUGHT BY THE CONTROLLER';
+        endTitle.style.color = '#38bdf8';
+        endDesc.textContent = 'His glowing blue eyes closed in through the dark. Watch the minimap and save your strobe flash for tight hallways!';
+        endScreen.classList.remove('hidden');
+      }
+
+      drawMinimap();
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
